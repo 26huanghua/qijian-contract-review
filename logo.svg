@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="192" height="192" role="img" aria-label="契鉴 Qijian">
+  <title>契鉴 Qijian</title>
+  <!-- 外圆内方：圆取「明镜」（鉴），方取「规矩」（契）。单形体、单色，16px 仍可辨。 -->
+  <path fill="currentColor" fill-rule="evenodd" d="M24 0a24 24 0 1 1 0 48A24 24 0 0 1 24 0Zm-8.1 15.9a1.8 1.8 0 0 1 1.8-1.8h12.6a1.8 1.8 0 0 1 1.8 1.8v12.6a1.8 1.8 0 0 1-1.8 1.8H17.7a1.8 1.8 0 0 1-1.8-1.8Z"/>
+</svg>
