@@ -4,7 +4,12 @@
 
 纯前端单文件实现，零依赖、可离线运行，合同文本不离开本机。
 
-**在线试用**：[26huanghua.github.io/qijian-contract-review](https://26huanghua.github.io/qijian-contract-review/) · **代码仓库**：[github.com/26huanghua/qijian-contract-review](https://github.com/26huanghua/qijian-contract-review)
+**在线体验**（点开即用，两种都在线）：
+
+- **云端版** <https://qijian-contract-review-13749.app.workbuddy.host/?sharecode=74EPHS4UH6> —— 跑的是 `server.js` 整站，官方库实时检索、AI 复核同源转发均可用，能力最全
+- **静态版** <https://26huanghua.github.io/qijian-contract-review/> —— GitHub Pages 托管，法条检索自动降级为本地库（审查所需的 78 条全部覆盖）
+
+**代码仓库**：[github.com/26huanghua/qijian-contract-review](https://github.com/26huanghua/qijian-contract-review)
 
 ![首屏](docs/screenshot-home.png)
 
@@ -66,7 +71,7 @@
 
 ## 技术实现
 
-整个应用是一个 366KB 的 `index.html`，不依赖任何框架、CDN 或后端。
+整个应用是一个 374KB 的 `index.html`，不依赖任何框架、CDN 或后端。
 
 **浏览器端自建的三套引擎**，因为不想为了导出功能引入几 MB 的第三方库：
 
@@ -112,7 +117,12 @@
 
 **方式一：在线打开（零安装）**
 
-直接访问 <https://26huanghua.github.io/qijian-contract-review/>。审查、评分、改条款、导出 Word / PDF 全部可用。
+两种都在线可用，差别只在法条检索的通道：
+
+- **云端版** <https://qijian-contract-review-13749.app.workbuddy.host/?sharecode=74EPHS4UH6> —— 部署的是 `server.js` 整站，官方库实时检索、AI 复核同源转发都可用
+- **静态版** <https://26huanghua.github.io/qijian-contract-review/> —— 纯 GitHub Pages，法条检索自动降级为本地库
+
+审查、评分、改条款、导出 Word / PDF 两者都可用。
 
 **方式二：下载单文件**
 
