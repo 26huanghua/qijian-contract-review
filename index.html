@@ -1344,7 +1344,7 @@ details.sample pre{
     <div class="sheet-h">
       <div>
         <h2 id="lawTitle">法条库</h2>
-        <p>联网检索权威法规库（含时效性），条文原文内置离线秒开。</p>
+        <p id="lawSub">联网检索权威法规库（含时效性），条文原文内置离线秒开。</p>
       </div>
       <button class="x" id="btnCloseLaw" type="button">关闭</button>
     </div>
@@ -1352,7 +1352,7 @@ details.sample pre{
 
       <div class="lawsec lawsec-live" id="lawLiveSec">
         <div class="lawsec-h">
-          <span>联网检索 · 国家法律法规数据库</span>
+          <span id="lawLiveTitle">联网检索 · 国家法律法规数据库</span>
           <span class="live-sum" id="lawLiveSum" hidden></span>
           <span class="lawsec-act">
             <button class="law-toggle" id="btnLawLiveClear" type="button" hidden>清空结果</button>
@@ -1374,7 +1374,7 @@ details.sample pre{
           </div>
           <div class="lawres" id="lawLiveMsg" hidden></div>
           <div class="livelist" id="lawLiveList"></div>
-          <p class="livefoot">数据来自全国人大常委会办公厅维护的国家法律法规数据库，带「现行有效 / 尚未生效 / 已修改 / 已废止」时效性标注。该库对自动访问有频率限制，若直连失败，可 <a href="https://flk.npc.gov.cn/search" target="_blank" rel="noopener">直接在官方库检索</a>，结果同样是最新版本。</p>
+          <p class="livefoot" id="lawLiveFoot">数据来自全国人大常委会办公厅维护的国家法律法规数据库，带「现行有效 / 尚未生效 / 已修改 / 已废止」时效性标注。该库对自动访问有频率限制，若直连失败，可 <a href="https://flk.npc.gov.cn/search" target="_blank" rel="noopener">直接在官方库检索</a>，结果同样是最新版本。</p>
         </div>
       </div>
 
@@ -2749,7 +2749,7 @@ function lawExportHtml() {
    列表走同源代理 /api/law/search：权威条目 + 时效性状态；
    条文原文通过官方详情页直达，内置高频条文仍可离线秒开。
    ============================================================ */
-const LAW_LIVE = { ok: null, scope: 1, q: '', page: 1, total: 0, rows: [], busy: false, fold: false };
+const LAW_LIVE = { ok: null, mode: 'live', scope: 1, q: '', page: 1, total: 0, rows: [], localRows: [], busy: false, fold: false };
 
 /* 收起 / 展开检索区：把输入框、结果列表整块折叠，只留标题一行摘要 */
 function lawLiveFold(on) {
@@ -2780,12 +2780,13 @@ function lawLiveSyncClear() {
   if (!b) return;
   const msg = $('#lawLiveMsg');
   const meta = $('#lawLiveMeta');
-  const has = LAW_LIVE.rows.length > 0 || (msg && !msg.hidden) || (meta && meta.textContent.trim());
+  const has = LAW_LIVE.rows.length > 0 || LAW_LIVE.localRows.length > 0 || (msg && !msg.hidden) || (meta && meta.textContent.trim());
   b.hidden = !has;
 }
 
 function lawLiveClear() {
   LAW_LIVE.rows = [];
+  LAW_LIVE.localRows = [];
   LAW_LIVE.total = 0;
   LAW_LIVE.page = 1;
   LAW_LIVE.q = '';
@@ -2821,13 +2822,58 @@ function lawLiveOfficial(r) {
     '&title=' + encodeURIComponent(r.title);
 }
 
+/* 检索区的标题、占位符、页脚说明随模式切换：live = 官方库实时 / local = 本地已收录 */
+const LAW_FOOT_LIVE = '数据来自全国人大常委会办公厅维护的国家法律法规数据库，带「现行有效 / 尚未生效 / 已修改 / 已废止」时效性标注。该库对自动访问有频率限制，若直连失败，可 <a href="https://flk.npc.gov.cn/search" target="_blank" rel="noopener">直接在官方库检索</a>，结果同样是最新版本。';
+
+function lawLiveChrome(mode) {
+  const local = mode === 'local';
+  const t = $('#lawLiveTitle');
+  if (t) t.textContent = local ? '条文检索 · 已收录条文（本地）' : '联网检索 · 国家法律法规数据库';
+  const f = $('#lawLiveFoot');
+  if (f) {
+    f.innerHTML = local
+      ? '当前为**本地模式**：在内置快照、订阅更新与本地导入的条文里检索，离线可用、即时出结果。审查用到的条文已全部收录，此模式不影响任何审查功能。本地没有的条文，可一键到国家法律法规数据库查询。'
+          .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+      : LAW_FOOT_LIVE;
+  }
+  const q = $('#lawLiveQ');
+  if (q) q.placeholder = local ? '输入法名或条号，如：民法典 585 / 劳动合同法' : '输入法律名称，如：劳动合同法 / 民法典担保制度解释';
+  const sub = $('#lawSub');
+  if (sub) sub.textContent = local
+    ? '检索已收录的条文原文，离线可用；审查用到的条文全部在库，无需联网。'
+    : '联网检索权威法规库（含时效性），条文原文内置离线秒开。';
+  document.querySelectorAll('#segLawScope .seg-item').forEach(b => {
+    b.title = local ? (b.dataset.scope === '1' ? '只看法名与条号' : '同时搜条文正文') : '';
+  });
+}
+
+/* 没有同源后端时（file:// 直开、GitHub Pages 等静态托管）自动降级为本地检索 */
+function lawLiveFallback(reason) {
+  LAW_LIVE.ok = false;
+  LAW_LIVE.mode = 'local';
+  const btn = $('#lawLivePing');
+  if (btn) {
+    btn.textContent = '本地检索';
+    btn.title = '当前环境没有服务端代理，已改用已收录条文本地检索';
+  }
+  lawLiveChrome('local');
+  LAW_LIVE.localRows = [];
+  LAW_LIVE.rows = [];
+  const list = $('#lawLiveList');
+  if (list) list.innerHTML = '';
+  const meta = $('#lawLiveMeta');
+  if (meta) meta.textContent = '';
+  const n = lawCount();
+  liveMsg('note', reason === 'file'
+    ? '以本地文件方式打开，浏览器不允许跨域请求，已切换为<b>本地检索</b>：在已收录的 ' + n + ' 条条文里查找，离线可用。'
+    : '当前环境没有服务端代理，已切换为<b>本地检索</b>：在已收录的 ' + n + ' 条条文里查找，即时出结果、离线可用。');
+}
+
 async function lawLivePing() {
   const btn = $('#lawLivePing');
   if (!btn) return;
   if (location.protocol === 'file:') {
-    LAW_LIVE.ok = false;
-    btn.textContent = '需联网址打开';
-    liveMsg('err', '当前以本地文件方式打开，浏览器不允许跨域请求，联网检索不可用。<br>内置条文原文不受影响；把页面部署到网址后即可实时检索国家法律法规数据库。');
+    lawLiveFallback('file');
     return;
   }
   btn.textContent = '检测中';
@@ -2835,19 +2881,23 @@ async function lawLivePing() {
     const r = await fetch('/api/law/health', { cache: 'no-store' });
     const j = await r.json();
     LAW_LIVE.ok = !!j.ok;
-    btn.textContent = j.ok ? '已连接' : '不可用';
-    if (!j.ok) liveMsg('err', '联网检索暂时不可用，可稍后重试；或 <a href="https://flk.npc.gov.cn/search" target="_blank" rel="noopener">直接在官方库检索</a>。内置条文原文不受影响。');
+    if (j.ok) {
+      LAW_LIVE.mode = 'live';
+      btn.textContent = '已连接';
+      lawLiveChrome('live');
+    } else {
+      lawLiveFallback('noproxy');
+    }
   } catch (e) {
-    LAW_LIVE.ok = false;
-    btn.textContent = '不可用';
-    liveMsg('err', '联网检索暂时不可用，可稍后重试。内置条文原文不受影响。');
+    lawLiveFallback('noproxy');
   }
 }
 
 async function lawLiveSearch(more) {
   const q = ($('#lawLiveQ').value || '').trim();
-  if (!q) { liveMsg('err', '请输入要检索的法律名称。'); return; }
+  if (!q) { liveMsg('err', '请输入法名或条号。'); return; }
   if (LAW_LIVE.busy) return;
+  if (LAW_LIVE.mode === 'local') { lawLocalSearch(q); return; }
   if (!more) { LAW_LIVE.page = 1; LAW_LIVE.rows = []; }
   LAW_LIVE.busy = true;
   $('#btnLawLiveGo').disabled = true;
@@ -2872,6 +2922,126 @@ async function lawLiveSearch(more) {
     $('#btnLawLiveGo').disabled = false;
     lawLiveSyncClear();
   }
+}
+
+/* ============================================================
+   本地检索（静态托管 / file:// 下的降级通道）
+   ------------------------------------------------------------
+   在已收录条文（内置快照 + 订阅 + 导入）里按「法名 + 条号 + 正文」查找。
+   审查用到的 78 条与内置库完全重合，所以这条通道不影响任何审查能力。
+   ============================================================ */
+function lawLocalGather(q) {
+  const raw = String(q || '').replace(/[《》〈〉\s]/g, '');
+  const numM = raw.match(/(\d{1,4})/);
+  const num = numM ? String(Number(numM[1])) : '';
+  const nameQ = raw.replace(/\d{1,4}/g, '').replace(/第|条|款|项|之/g, '');
+  const scope = LAW_LIVE.scope;
+  const out = [];
+  Object.keys(LAW_DB).forEach(key => {
+    const i = key.lastIndexOf('|');
+    const law = key.slice(0, i);
+    const art = key.slice(i + 1);
+    const short = LAW_SHORT[law] || law;
+    const text = LAW_DB[key] || '';
+    let score = 0;
+    if (nameQ) {
+      if (law === nameQ || short === nameQ) score += 100;
+      else if (law.includes(nameQ) || short.includes(nameQ)) score += 60;
+    }
+    if (num) {
+      if (art === num) score += 120;
+      else if (num.length >= 2 && art.startsWith(num)) score += 30;
+    }
+    if (scope === 2 && raw && text.includes(raw)) score += 40;
+    if (!nameQ && !num && scope === 1) score = 0; /* 「标题」范围内没给法名，等于没条件 */
+    out.push({ key, law, art, short, text, score, nameHit: !!(nameQ && (law.includes(nameQ) || short.includes(nameQ))), artHit: !!(num && art === num) });
+  });
+  return out;
+}
+
+function lawLocalSearch(q) {
+  const raw = String(q || '').replace(/[《》〈〉\s]/g, '');
+  const all = lawLocalGather(q);
+  const hasName = raw.replace(/\d{1,4}/g, '').replace(/第|条|款|项|之/g, '') !== '';
+  const hasNum = /\d{1,4}/.test(raw);
+
+  /* 给了法名和条号：先要求两者都命中，没有再放宽 */
+  let strict = all.filter(x => x.score > 0 && (!hasName || x.nameHit) && (!hasNum || x.artHit));
+  let rows = strict.length ? strict : all.filter(x => x.score > 0);
+
+  rows.sort((a, b) => b.score - a.score ||
+    a.law.localeCompare(b.law, 'zh') || (+a.art) - (+b.art));
+  rows = rows.slice(0, 60);
+  rows.forEach(r => {
+    r.excerpt = (r.text || '').replace(/\s+/g, ' ').slice(0, 56);
+  });
+
+  LAW_LIVE.q = q;
+  LAW_LIVE.localRows = rows;
+  LAW_LIVE.total = rows.length;
+  renderLocalList();
+}
+
+function lawOfficialSearchUrl() {
+  return 'https://flk.npc.gov.cn/search';
+}
+
+function renderLocalList() {
+  const host = $('#lawLiveList');
+  if (!host) return;
+  const rows = LAW_LIVE.localRows || [];
+  $('#lawLiveMeta').textContent = rows.length ? '共 ' + rows.length + ' 条（本地已收录）' : '';
+  lawLiveSyncClear();
+  lawLiveSum();
+
+  if (!rows.length) {
+    host.innerHTML = '';
+    liveMsg('ok', '已收录的 ' + lawCount() + ' 条里没有匹配「' + esc(LAW_LIVE.q) + '」的条文。' +
+      '本地库只收审查用得上的条文，其他条文请' +
+      '<a href="' + lawOfficialSearchUrl() + '" target="_blank" rel="noopener" data-official="1">到国家法律法规数据库检索</a>' +
+      '（点击会自动复制关键词）。');
+    return;
+  }
+  liveMsg(null);
+
+  host.innerHTML = rows.map((r, i) =>
+    '<div class="liverow">' +
+      '<div class="liverow-main">' +
+        '<div class="liverow-t">《' + esc(r.short) + '》第' + num2cn(Number(r.art)) + '条</div>' +
+        '<div class="liverow-m"><span class="livebadge s-ok">已收录</span>' + esc(r.excerpt) + '…</div>' +
+      '</div>' +
+      '<div class="liverow-act">' +
+        '<button class="text-btn" type="button" data-loc="' + i + '">展开原文</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="livetoc" id="loc-' + i + '" hidden></div>'
+  ).join('') +
+  '<div class="lawsplit"><button class="text-btn" type="button" data-official="1">本地只收审查用到的条文 · 去国家法律法规数据库检索「' +
+    esc(LAW_LIVE.q) + '」</button></div>';
+
+  host.querySelectorAll('[data-loc]').forEach(b => {
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.loc);
+      const r = rows[i];
+      const box = $('#loc-' + i);
+      if (!box || !r) return;
+      const on = !box.hidden;
+      box.hidden = on;
+      b.textContent = on ? '展开原文' : '收起原文';
+      if (!on) {
+        box.innerHTML = '<p class="lawbox-t">' + esc(r.text || '（该条暂无可显示的正文）') + '</p>' +
+          '<p class="livefoot" style="margin:8px 0 0">如需核对官方版本：' +
+          '<a href="' + lawOfficialSearchUrl() + '" target="_blank" rel="noopener" data-official="1">国家法律法规数据库</a></p>';
+      }
+    });
+  });
+}
+
+/* 去官方库检索：先把关键词写进剪贴板，用户到那边直接粘贴 */
+function lawOfficialGo(q, open) {
+  const kw = String(q || '').trim();
+  if (kw) { try { navigator.clipboard && navigator.clipboard.writeText(kw); } catch (e) { /* 忽略 */ } }
+  if (open) window.open(lawOfficialSearchUrl(), '_blank', 'noopener');
 }
 
 function renderLiveList() {
@@ -7146,6 +7316,13 @@ function bind() {
   $('#footLaw').addEventListener('click', openLaw);
   $('#btnCloseLaw').addEventListener('click', closeLaw);
   $('#btnLawLiveGo').addEventListener('click', () => lawLiveSearch(false));
+  /* 本地模式下「去官方库检索」：点击时把关键词写进剪贴板，链接照常新开 */
+  $('#lawLiveList').addEventListener('click', e => {
+    const t = e.target.closest('[data-official]');
+    if (!t) return;
+    lawOfficialGo(LAW_LIVE.q, false);
+    toast('关键词已复制，到官方库搜索框直接粘贴');
+  });
   $('#btnLawLiveFold').addEventListener('click', () => lawLiveFold(!LAW_LIVE.fold));
   $('#btnLawLiveClear').addEventListener('click', lawLiveClear);
   $('#lawLiveQ').addEventListener('keydown', e => { if (e.key === 'Enter') lawLiveSearch(false); });
