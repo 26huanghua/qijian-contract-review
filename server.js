@@ -23,6 +23,27 @@ const HOST = '0.0.0.0';
 const ROOT = __dirname;
 const HOME = os.homedir();
 
+/* 「导出后保存到本机目录」只在浏览器和服务在同一台机器时才成立。
+   部署到云端时服务跑在容器里，写进去的路径用户根本拿不到，
+   所以按请求的来源地址判断，远端访问一律关掉这个能力，让前端退回浏览器下载。 */
+function isLocalClient(req) {
+  /* 云端部署时由启动命令显式关闭；反向代理会改写 Host，单看 Host 不可靠 */
+  if (process.env.QIJIAN_LOCAL === '0') return false;
+  const fwd = req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] ||
+    req.headers['x-real-ip'] || req.headers['forwarded'];
+  if (fwd) return false;
+  const raw = String(req.headers.host || '').toLowerCase();
+  const host = raw.replace(/^\[|\]$/g, '').split(':')[0];
+  if (!host) return false;
+  if (host === 'localhost' || host === '::1' || host === '0.0.0.0') return true;
+  if (/^127\./.test(host)) return true;
+  if (/^10\./.test(host)) return true;
+  if (/^192\.168\./.test(host)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
+  if (host.endsWith('.local')) return true;
+  return false;
+}
+
 /* 长时间挂着跑：任何单次请求的异常都不该把整个服务带走。
    沙盒文件代理有时会在同步阶段抛错（broker 过期），流式读文件一旦崩就是进程退出，
    这里兜住一层，只记一行日志，服务继续在。 */
@@ -528,6 +549,10 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/save/cap') {
+      /* 远端访问：容器里的目录用户拿不到，据实关闭，前端会退回浏览器下载 */
+      if (!isLocalClient(req)) {
+        return sendJson(res, 200, { ok: true, cap: false, reason: 'remote' });
+      }
       const dirs = SAVE_DIRS.map((d) => ({
         key: d.key,
         label: d.label,
@@ -545,6 +570,9 @@ const server = http.createServer(async (req, res) => {
 
     /* 直接写入指定目录，返回完整绝对路径 */
     if (p === '/api/save' && req.method === 'POST') {
+      if (!isLocalClient(req)) {
+        return sendJson(res, 200, { ok: false, error: '当前为在线部署，服务端写盘不可用，请用浏览器下载' });
+      }
       let payload;
       try {
         const raw = await readBody(req);
@@ -583,6 +611,9 @@ const server = http.createServer(async (req, res) => {
 
     /* 弹系统「选择文件夹」对话框，返回用户挑的目录 */
     if (p === '/api/save/pick' && req.method === 'POST') {
+      if (!isLocalClient(req)) {
+        return sendJson(res, 200, { ok: false, error: '在线部署环境下不能调起本机文件夹选择器' });
+      }
       const picked = await pickFolder();
       return sendJson(res, 200, picked);
     }
